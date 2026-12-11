@@ -1,6 +1,7 @@
 package sc
 
 import (
+	"math"
 	"time"
 )
 
@@ -24,9 +25,14 @@ const (
 )
 
 func defaultConfig(ttl time.Duration) cacheConfig {
-	cleanupInterval := 2 * ttl
-	if ttl == 0 {
+	var cleanupInterval time.Duration
+	switch {
+	case ttl == 0:
 		cleanupInterval = 60 * time.Second
+	case ttl > math.MaxInt64/2:
+		cleanupInterval = math.MaxInt64
+	default:
+		cleanupInterval = 2 * ttl
 	}
 	return cacheConfig{
 		enableStrictCoalescing: false,
@@ -148,7 +154,7 @@ func EnableStrictCoalescing() CacheOption {
 // the cache keeps holding key-value pairs indefinitely.
 // If cardinality of key is very large, this leads to memory leak.
 //
-// By default, a cleaner runs every once in 2x ttl (or every 60s if ttl == 0).
+// The default interval is twice ttl, capped at the maximum time.Duration, or 60s if ttl is zero.
 // Try tuning your cache size (and using non-map backend) before tuning this option.
 // Using cleanup interval on a cache with many items may decrease the through-put,
 // since the cleaner has to acquire the lock to iterate through all items.
