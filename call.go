@@ -8,8 +8,8 @@ import (
 type call[V any] struct {
 	wg sync.WaitGroup
 
-	// These fields are written once before the WaitGroup is done
-	// and are only read after the WaitGroup is done.
-	val value[V]
-	err error
+	// Waiters read the loader's outcome only after wg.Wait returns.
+	val   value[V]
+	err   error
+	abort func()
 }

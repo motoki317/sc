@@ -1060,3 +1060,89 @@ func assertCollected[T any](t *testing.T, ref weak.Pointer[T]) {
 		return ref.Value() == nil
 	}, 5*time.Second, 20*time.Millisecond, "the cleaner must not keep an unreachable cache alive")
 }
+
+func TestLoaderPanic(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts []CacheOption
+	}{
+		{"default", nil},
+		{"strict", []CacheOption{EnableStrictCoalescing()}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const callers = 4
+			release := make(chan struct{})
+			boom := errors.New("load failed")
+			var attempts atomic.Int32
+			c := NewMust(func(context.Context, int) (int, error) {
+				if attempts.Add(1) == 1 {
+					<-release
+					panic(boom)
+				}
+				return 42, nil
+			}, time.Hour, time.Hour, tc.opts...)
+			panics := make(chan any, callers)
+			for range callers {
+				go func() {
+					defer func() { panics <- recover() }()
+					_, _ = c.Get(t.Context(), 1)
+				}()
+			}
+			// Each miss has joined the pending call before Stats can acquire the lock.
+			joined := assert.Eventually(t, func() bool { return c.Stats().Misses == callers }, time.Second, time.Millisecond)
+			close(release)
+			if !joined {
+				return
+			}
+			for range callers {
+				select {
+				case p := <-panics:
+					require.Same(t, boom, p)
+				case <-time.After(time.Second):
+					t.Fatal("Get did not finish after the loader panicked")
+				}
+			}
+			require.Zero(t, c.Stats().Size)
+			v, err := c.Get(t.Context(), 1)
+			require.NoError(t, err)
+			require.Equal(t, 42, v)
+		})
+	}
+}
+
+func TestLoaderPanicNil(t *testing.T) {
+	t.Setenv("GODEBUG", "panicnil=1")
+	c := NewMust(func(context.Context, int) (int, error) { panic(nil) }, time.Hour, time.Hour)
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = c.Get(t.Context(), 1)
+		t.Error("Get returned after panic(nil)")
+	}()
+	require.Zero(t, c.Stats().Size)
+}
+
+func TestLoaderGoexit(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	c := NewMust(func(context.Context, int) (int, error) {
+		close(started)
+		<-release
+		runtime.Goexit()
+		return 0, nil
+	}, time.Hour, time.Hour)
+	c.Notify(t.Context(), 1)
+	<-started
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		_, _ = c.Get(t.Context(), 1)
+		t.Error("Get returned after Goexit")
+	}()
+	assert.Eventually(t, func() bool { return c.Stats().Misses == 1 }, time.Second, time.Millisecond)
+	close(release)
+	select {
+	case <-exited:
+	case <-time.After(time.Second):
+		t.Fatal("Get did not exit with the loader")
+	}
+	require.Zero(t, c.Stats().Size)
+}
