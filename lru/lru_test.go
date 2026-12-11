@@ -1,6 +1,7 @@
 package lru_test
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -202,4 +203,17 @@ func TestCache_Capacity(t *testing.T) {
 
 	c.Set(1, 1)
 	require.Equal(t, 10, c.Capacity())
+}
+
+func TestCache_NonpositiveCapacity(t *testing.T) {
+	for _, capacity := range []int{0, -1} {
+		t.Run(strconv.Itoa(capacity), func(t *testing.T) {
+			c := lru.New[int, int](lru.WithCapacity(capacity))
+			c.Set(1, 10)
+
+			require.Zero(t, c.Len())
+			_, ok := c.Peek(1)
+			require.False(t, ok)
+		})
+	}
 }
