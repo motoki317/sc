@@ -7,89 +7,45 @@ on:
   pull_request:
 
 jobs:
-  mod:
-    name: Mod
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        go:
-          - "1.24"
-    steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v3
-        with:
-          go-version: ${{ matrix.go }}
-      - uses: actions/cache@v3
-        with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-gomod-${{ matrix.go }}-${{ hashFiles('**/go.sum') }}
-      - run: go mod download
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        go:
-          - "1.24"
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
-          go-version: ${{ matrix.go }}
+          go-version: stable
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v3
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version: latest
+          version: v2.16.0
           args: "--timeout 3m0s"
   test:
     name: Test
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        go:
-          - "1.24"
-    env:
-      GOCACHE: "/tmp/go/cache"
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-go@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
-          go-version: ${{ matrix.go }}
-      - uses: actions/cache@v3
-        with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-gomod-${{ matrix.go }}-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-gomod-
-      - uses: actions/cache@v3
-        with:
-          path: /tmp/go/cache
-          key: ${{ runner.os }}-go-build-${{ matrix.go }}-${{ github.ref }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-go-build-${{ matrix.go }}-${{ github.ref }}-
-            ${{ runner.os }}-go-build-${{ matrix.go }}-
+          go-version: "1.24"
       - name: Run tests
         run: |-
           go test ./... -race -coverprofile=coverage.txt -shuffle=on
       - name: Upload coverage data
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v7.1.1
         with:
           files: ./coverage.txt
   bench:
     name: Bench
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        go:
-          - "1.24"
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v3
+      - uses: actions/setup-go@v7.1.0
         with:
-          go-version: ${{ matrix.go }}
+          go-version: "1.24"
       - name: Install cob
-        run: curl -sfL https://raw.githubusercontent.com/knqyf263/cob/master/install.sh | sudo sh -s -- -b /usr/local/bin
+        run: go install github.com/knqyf263/cob@v0.0.8
       - name: Run Benchmark
         run: CGO_ENABLED=0 cob
