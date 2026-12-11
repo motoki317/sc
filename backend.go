@@ -7,18 +7,12 @@ import (
 	"github.com/motoki317/sc/tq"
 )
 
-// backend represents a cache backend.
-// Backend implementations does NOT need to be goroutine-safe.
+// The cache serializes backend operations. Implementations need not synchronize callers.
 type backend[K comparable, V any] interface {
-	// Get the value for key.
 	Get(key K) (v V, ok bool)
-	// Set the value for key.
 	Set(key K, v V)
-	// Delete the value for key.
 	Delete(key K)
-	// DeleteIf deletes all values that match the predicate.
 	DeleteIf(predicate func(key K, value V) bool)
-	// Purge all values.
 	Purge()
 
 	// Size returns the number of items currently stored.

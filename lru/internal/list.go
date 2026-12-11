@@ -7,8 +7,7 @@ type Element[T any] struct {
 	Value T
 }
 
-// List implements a generic linked list based off of container/list. This
-// contains the minimum functionally required for an LRU cache.
+// List is a generic linked list based on container/list.
 type List[T any] struct {
 	root Element[T]
 	len  int
@@ -36,22 +35,20 @@ func (l *List[T]) Len() int {
 
 // MoveToFront moves the given element to the front of the list.
 func (l *List[T]) MoveToFront(e *Element[T]) {
-	if l.root.next == e { // Already at front
+	if l.root.next == e {
 		return
 	}
 
-	// Remove
 	e.prev.next = e.next
 	e.next.prev = e.prev
 
-	// Push front
 	e.prev = &l.root
 	e.next = l.root.next
 	e.prev.next = e
 	e.next.prev = e
 }
 
-// Remove removes the given element from the list.
+// Remove unlinks e and returns its value.
 func (l *List[T]) Remove(e *Element[T]) T {
 	e.prev.next = e.next
 	e.next.prev = e.prev

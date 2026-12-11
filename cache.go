@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// replaceFunc is automatically called when value is not present or expired.
-// The cache makes sure that replaceFunc is always called once for the same key at the same time.
-// When replaceFunc returns an error, value will not be cached.
 type replaceFunc[K comparable, V any] func(ctx context.Context, key K) (V, error)
 
 // NewMust is similar to New, but panics on error.
@@ -21,9 +18,8 @@ func NewMust[K comparable, V any](replaceFn replaceFunc[K, V], freshFor, ttl tim
 	return c
 }
 
-// New creates a new cache instance.
-// You can specify ttl longer than freshFor to achieve 'graceful cache replacement', where stale item is served via Get
-// while a single goroutine is launched in the background to retrieve a fresh item.
+// New caches successful results of replaceFn, which must not be nil. Durations must satisfy 0 <= freshFor <= ttl.
+// Get serves stale values during the interval between freshFor and ttl while refreshing in the background.
 func New[K comparable, V any](replaceFn replaceFunc[K, V], freshFor, ttl time.Duration, options ...CacheOption) (*Cache[K, V], error) {
 	if replaceFn == nil {
 		return nil, errors.New("replaceFn cannot be nil")
@@ -63,18 +59,12 @@ func New[K comparable, V any](replaceFn replaceFunc[K, V], freshFor, ttl time.Du
 	return c, nil
 }
 
-// Cache represents a single cache instance.
-// All methods are safe to be called from multiple goroutines.
-//
-// Notice that Cache doesn't have Set(key K, value V) method - this is intentional. Users are expected to delegate
-// the cache replacement logic to Cache by simply calling Get.
+// Cache loads and stores values by key. Its methods are safe for concurrent use.
 type Cache[K comparable, V any] struct {
 	*cache[K, V]
-	// Embedding must be a pointer to cache, otherwise finalizer is not run.
-	// See cleaner doc for the reason Cache and cache is separate.
+	// The cleaner registers runtime.AddCleanup on the wrapper, not on the embedded cache.
 }
 
-// cache is an internal cache instance.
 type cache[K comparable, V any] struct {
 	values           backend[K, value[V]]
 	calls            map[K]*call[V]
@@ -85,20 +75,16 @@ type cache[K comparable, V any] struct {
 	stats            HitStats
 }
 
-// Get retrieves an item. If an item is not in the cache, it automatically loads a new item into the cache.
-// May return a stale item (older than freshFor, but younger than ttl) while a new item is being fetched in the background.
-// Returns an error as it is if replaceFn returns an error.
-//
-// The cache prevents 'cache stampede' problem by coalescing multiple requests to the same key.
+// Get returns a fresh value, serves a stale value while refreshing it, or loads a missing or expired value.
+// Callers share loads by key. The loader receives ctx without cancellation, and Get propagates synchronous load errors.
 func (c *cache[K, V]) Get(ctx context.Context, key K) (V, error) {
-	// Record time as soon as Get is called *before acquiring the lock* - this maximizes the reuse of values
+	// Lock contention must not age the value past the time of the lookup.
 	calledAt := monoTimeNow()
 	c.mu.Lock()
 	val, ok := c.values.Get(key)
 
 	firstLookup := true
 retry:
-	// value exists and is fresh - just return
 	if ok && val.isFresh(calledAt, c.freshFor) {
 		if firstLookup {
 			c.stats.Hits++
@@ -107,7 +93,6 @@ retry:
 		return val.v, nil
 	}
 
-	// value exists and is stale - serve it stale while updating in the background
 	if ok && !val.isExpired(calledAt, c.ttl) {
 		_, ok := c.calls[key]
 		if !ok {
@@ -147,23 +132,20 @@ retry:
 	c.calls[key] = cl
 	c.mu.Unlock()
 
-	// Make sure not to hold lock while waiting for value.
-	// Use context.WithoutCancel to match the behavior with background fetching.
+	// Run the loader unlocked: set takes the lock again to publish its result.
+	// Ignore caller cancellation just as background refreshes do.
 	c.set(context.WithoutCancel(ctx), cl, key)
 	return cl.val.v, cl.err
 }
 
-// GetIfExists retrieves an item without triggering value replacements.
-//
-// This method doesn't wait for value replacement to finish, even if there is an ongoing one.
+// GetIfExists returns a fresh or stale value without starting or waiting for a load.
 func (c *cache[K, V]) GetIfExists(key K) (v V, ok bool) {
-	// Record time as soon as Get is called *before acquiring the lock* - this maximizes the reuse of values
+	// Lock contention must not age the value past the time of the lookup.
 	calledAt := monoTimeNow()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	val, ok := c.values.Get(key)
 
-	// value exists (includes stale values)
 	if ok && !val.isExpired(calledAt, c.ttl) {
 		if val.isFresh(calledAt, c.freshFor) {
 			c.stats.Hits++
@@ -173,25 +155,22 @@ func (c *cache[K, V]) GetIfExists(key K) (v V, ok bool) {
 		return val.v, true
 	}
 
-	// value doesn't exist, or is expired
 	c.stats.Misses++
 	return val.v, false
 }
 
-// Notify instructs the cache to retrieve value for key if value does not exist or is stale, in a non-blocking manner.
+// Notify starts a background load if the key is missing, stale, or expired and no load is pending.
 func (c *cache[K, V]) Notify(ctx context.Context, key K) {
-	// Record time as soon as Get is called *before acquiring the lock* - this maximizes the reuse of values
+	// Lock contention must not age the value past the time of the lookup.
 	calledAt := monoTimeNow()
 	c.mu.Lock()
 	val, ok := c.values.Get(key)
 
-	// value exists and is fresh - do nothing
 	if ok && val.isFresh(calledAt, c.freshFor) {
 		c.mu.Unlock()
 		return
 	}
 
-	// value exists and is stale, or value doesn't exist - launch goroutine to update in the background
 	_, ok = c.calls[key]
 	if !ok {
 		cl := &call[V]{}
@@ -202,9 +181,7 @@ func (c *cache[K, V]) Notify(ctx context.Context, key K) {
 	c.mu.Unlock()
 }
 
-// Forget instructs the cache to forget about the key.
-// Corresponding item will be deleted, ongoing cache replacement results (if any) will not be added to the cache,
-// and any future Get calls will immediately retrieve a new item.
+// Forget removes key and detaches its pending load. That load can finish but cannot populate the cache.
 func (c *cache[K, V]) Forget(key K) {
 	c.mu.Lock()
 	delete(c.calls, key)
@@ -225,10 +202,7 @@ func (c *cache[K, V]) ForgetIf(predicate func(key K) bool) {
 	c.values.DeleteIf(func(key K, _ value[V]) bool { return predicate(key) })
 }
 
-// Purge instructs the cache to Forget about all keys.
-//
-// Note that frequently calling Purge may affect the hit ratio.
-// If you only need to Forget about a specific key, use Forget or ForgetIf instead.
+// Purge forgets every key and detaches all pending loads.
 func (c *cache[K, V]) Purge() {
 	c.mu.Lock()
 	clear(c.calls)
@@ -237,24 +211,23 @@ func (c *cache[K, V]) Purge() {
 }
 
 func (c *cache[K, V]) set(ctx context.Context, cl *call[V], key K) {
-	// Record time *just before* fn() is called - this maximizes the reuse of values.
-	// It is a mistake to set created after fn finishes, otherwise Get may incorrectly return expired values as fresh.
+	// Age starts when the load starts, so a slow load cannot extend its own freshness.
 	cl.val.created = monoTimeNow()
 	cl.val.v, cl.err = c.fn(ctx, key)
 
 	c.mu.Lock()
 	c.stats.Replacements++
+	// Forget can detach this load and let a new one claim the key.
 	if c.calls[key] == cl {
 		if cl.err == nil {
 			c.values.Set(key, cl.val)
 		}
-		delete(c.calls, key) // this deletion needs to be inside 'if c.calls[key] == cl' block, because there may be a new ongoing call
+		delete(c.calls, key)
 	}
 	c.mu.Unlock()
 	cl.wg.Done()
 }
 
-// cleanup cleans up expired items from the cache, freeing memory.
 func (c *cache[K, V]) cleanup() {
 	c.mu.Lock()
 	now := monoTimeNow() // Record time after acquiring the lock to maximize freeing of expired items

@@ -20,10 +20,7 @@ type HitStats struct {
 type SizeStats struct {
 	// Size is the current number of items in the cache.
 	Size int
-	// Capacity is the maximum number of allowed items in the cache.
-	//
-	// Note that, for map backend, there is no upper bound in number of items in the cache.
-	// Therefore, Capacity is always -1 for map backend.
+	// Capacity is the entry limit, or -1 for the unbounded map.
 	Capacity int
 }
 
@@ -43,7 +40,7 @@ func (s Stats) String() string {
 	)
 }
 
-// HitRatio returns the hit ratio.
+// HitRatio is the fraction of lookups that hit, including stale hits. It is zero before the first lookup.
 func (s Stats) HitRatio() float64 {
 	total := s.Hits + s.GraceHits + s.Misses
 	if total == 0 {
@@ -52,8 +49,7 @@ func (s Stats) HitRatio() float64 {
 	return float64(s.Hits+s.GraceHits) / float64(total)
 }
 
-// Stats returns cache metrics.
-// It is useful for monitoring performance and tuning your cache size/type.
+// Stats returns a snapshot of lookup counters and cache size.
 func (c *cache[K, V]) Stats() Stats {
 	c.mu.Lock()
 	defer c.mu.Unlock()

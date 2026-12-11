@@ -4,9 +4,7 @@ import (
 	"github.com/motoki317/sc/lru/internal"
 )
 
-// Cache is a lru cache. It automatically removes elements as new elements are
-// added if the capacity is reached. Items are removes based on how recently
-// they were used where the oldest items are removed first.
+// Cache evicts the least recently used entry when full.
 type Cache[K comparable, V any] struct {
 	ll      *internal.List[entry[K, V]]
 	items   map[K]*internal.Element[entry[K, V]]
@@ -38,8 +36,7 @@ func (c *Cache[K, V]) Len() int {
 	return c.ll.Len()
 }
 
-// Set the given key value pair.
-// This operation updates the recent usage of the item.
+// Set stores the value and marks key as most recently used.
 func (c *Cache[K, V]) Set(key K, value V) {
 	if element, ok := c.items[key]; ok {
 		element.Value.value = value
@@ -58,8 +55,7 @@ func (c *Cache[K, V]) Set(key K, value V) {
 	}
 }
 
-// Get an item from the cache.
-// This operation updates recent usage of the item.
+// Get returns the value and marks key as most recently used on a hit.
 func (c *Cache[K, V]) Get(key K) (value V, ok bool) {
 	e, ok := c.items[key]
 	if !ok {
@@ -87,7 +83,7 @@ func (c *Cache[K, V]) Delete(key K) {
 	}
 }
 
-// DeleteIf deletes all elements that match the predicate.
+// DeleteIf removes matching entries. The predicate must not mutate the cache.
 func (c *Cache[K, V]) DeleteIf(predicate func(key K, value V) bool) {
 	for k, v := range c.items {
 		if predicate(k, v.Value.value) {

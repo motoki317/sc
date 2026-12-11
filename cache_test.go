@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -115,12 +116,9 @@ func TestCache_Get(t *testing.T) {
 			assert.NoError(t, err)
 
 			t0 := time.Now()
-			// repeat test multiple times
 			for x := 0; x < 5; x++ {
 				var wg sync.WaitGroup
 				for i := 0; i < 10; i++ {
-					// watch for number of goroutines to make sure only one goroutine is launched to trigger replaceFn
-					// t.Logf("numGoroutines = %d", runtime.NumGoroutine())
 					wg.Add(1)
 					go func() {
 						defer wg.Done()
@@ -133,7 +131,6 @@ func TestCache_Get(t *testing.T) {
 
 				// ensure single call
 				assert.EqualValues(t, 1, cnt)
-				// assert t=500ms
 				assert.InDelta(t, 500*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}
 		})
@@ -172,7 +169,6 @@ func TestCache_Get_Async(t *testing.T) {
 			}
 			wg.Wait()
 			assert.EqualValues(t, 1, atomic.LoadInt64(&cnt))
-			// assert t=500ms
 			assert.InDelta(t, 500*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 
 			// t=500ms, 2nd call group -> returns stale values, one goroutine is launched in the background to trigger replaceFn
@@ -186,7 +182,6 @@ func TestCache_Get_Async(t *testing.T) {
 				}()
 			}
 			wg.Wait()
-			// assert t=500ms
 			assert.InDelta(t, 500*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			// Sleep for some time to make sure the background goroutine triggers replaceFn
 			time.Sleep(250 * time.Millisecond)
@@ -676,7 +671,6 @@ func TestCache_ParallelReplacement(t *testing.T) {
 			wg.Wait()
 			// t=500ms, assert replaceFn was triggered twice
 			assert.EqualValues(t, 2, cnt)
-			// assert t=500ms
 			assert.InDelta(t, 500*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 		})
 	}
@@ -710,14 +704,12 @@ func TestCache_MultipleValues(t *testing.T) {
 					v, err := cache.Get(context.Background(), k)
 					assert.NoError(t, err)
 					assert.Equal(t, "result-"+k, v)
-					// assert t=500ms
 					assert.InDelta(t, 500*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 				}()
 			}
 			wg.Wait()
 			// assert replaceFn was triggered exactly 5 times
 			assert.EqualValues(t, 5, cnt)
-			// assert t=500ms
 			assert.InDelta(t, 500*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 
 			time.Sleep(1 * time.Second)
@@ -730,14 +722,12 @@ func TestCache_MultipleValues(t *testing.T) {
 					v, err := cache.Get(context.Background(), k)
 					assert.NoError(t, err)
 					assert.Equal(t, "result-"+k, v)
-					// assert t=2000ms
 					assert.InDelta(t, 2000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 				}()
 			}
 			wg.Wait()
 			// assert replaceFn was triggered exactly 11 times
 			assert.EqualValues(t, 11, cnt)
-			// assert t=2000ms
 			assert.InDelta(t, 2000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 		})
 	}
@@ -772,7 +762,6 @@ func TestCache_NoStrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("1st call return")
-				// assert t=1000ms
 				assert.InDelta(t, 1000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(250 * time.Millisecond)
@@ -786,7 +775,6 @@ func TestCache_NoStrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("2nd call return")
-				// assert t=250ms
 				assert.InDelta(t, 1000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(500 * time.Millisecond)
@@ -800,12 +788,10 @@ func TestCache_NoStrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("3rd call return")
-				// assert t=1000ms
 				assert.InDelta(t, 1000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(500 * time.Millisecond)
 			wg.Wait()
-			// assert t=1250ms
 			assert.InDelta(t, 1250*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			// t=1250ms, assert replaceFn was called only once
 			assert.EqualValues(t, 1, atomic.LoadInt64(&cnt))
@@ -817,14 +803,12 @@ func TestCache_NoStrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("4th call return")
-				// assert t=2250ms
 				assert.InDelta(t, 2250*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(1250 * time.Millisecond)
 			wg.Wait()
 			// t=2500ms, all calls should have finished
 			assert.EqualValues(t, 2, atomic.LoadInt64(&cnt))
-			// assert t=2500ms
 			assert.InDelta(t, 2500*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 		})
 	}
@@ -858,7 +842,6 @@ func TestCache_StrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("1st call return")
-				// assert t=1000ms
 				assert.InDelta(t, 1000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(250 * time.Millisecond)
@@ -872,7 +855,6 @@ func TestCache_StrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("2nd call return")
-				// assert t=1000ms
 				assert.InDelta(t, 1000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(500 * time.Millisecond)
@@ -886,7 +868,6 @@ func TestCache_StrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("3rd call return")
-				// assert t=2000ms
 				assert.InDelta(t, 2000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(500 * time.Millisecond)
@@ -900,7 +881,6 @@ func TestCache_StrictCoalescing(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("4th call return")
-				// assert t=2000ms
 				assert.InDelta(t, 2000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(1 * time.Second)
@@ -942,7 +922,6 @@ func TestCache_ZeroTimeCache(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("1st call return")
-				// assert t=1000ms
 				assert.InDelta(t, 1000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(250 * time.Millisecond)
@@ -956,7 +935,6 @@ func TestCache_ZeroTimeCache(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("2nd call return")
-				// assert t=2000ms
 				assert.InDelta(t, 2000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(500 * time.Millisecond)
@@ -970,7 +948,6 @@ func TestCache_ZeroTimeCache(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("3rd call return")
-				// assert t=2000ms
 				assert.InDelta(t, 2000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(500 * time.Millisecond)
@@ -984,14 +961,12 @@ func TestCache_ZeroTimeCache(t *testing.T) {
 				assert.NoError(t, err)
 				assert.Equal(t, "value1", v)
 				t.Log("4th call return")
-				// assert t=3000ms
 				assert.InDelta(t, 3000*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 			}()
 			time.Sleep(2 * time.Second)
 			wg.Wait()
 			// t=3250ms, all calls should have finished
 			assert.EqualValues(t, 3, atomic.LoadInt64(&cnt))
-			// assert t=3250ms
 			assert.InDelta(t, 3250*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 		})
 	}
@@ -1026,20 +1001,19 @@ func TestCleaningCache(t *testing.T) {
 			assert.Equal(t, "value-k1", v)
 			assert.EqualValues(t, 1, atomic.LoadInt64(&cnt))
 
-			time.Sleep(1 * time.Second)
-			// t=1400ms, expired value is automatically removed from the cache, freeing memory
-			// although, this has no effect if viewed from the public interface of Cache
+			assert.Eventually(t, func() bool {
+				return cache.Stats().Size == 0
+			}, 5*time.Second, 20*time.Millisecond, "the cleaner must remove expired items before the next Get")
 			v, err = cache.Get(context.Background(), "k1")
 			assert.NoError(t, err)
 			assert.Equal(t, "value-k1", v)
 			assert.EqualValues(t, 2, atomic.LoadInt64(&cnt))
+			runtime.KeepAlive(cache)
 		})
 	}
 }
 
-// TestCleaningCacheFinalizer tests that cache finalizers to stop cleaner is working.
-// Since there's not really a good way of ensuring call to the finalizer, this just increases the test coverage.
-func TestCleaningCacheFinalizer(t *testing.T) {
+func TestCacheCanBeCollected(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
@@ -1051,24 +1025,19 @@ func TestCleaningCacheFinalizer(t *testing.T) {
 			assert.NoError(t, err)
 
 			_, _ = ca.Get(context.Background(), struct{}{})
-			runtime.KeepAlive(ca)
-			runtime.GC() // finalizer is called and cleaner is stopped
-			time.Sleep(1 * time.Second)
+			assertCollected(t, weak.Make(ca.cache))
 		})
 	}
 }
 
-// TestCleaningCacheFinalizer_ReferenceCycle is like TestCleaningCacheFinalizer, but tests case when cached data contains
-// a reference to *Cache itself.
-func TestCleaningCacheFinalizer_ReferenceCycle(t *testing.T) {
+// Regression: https://github.com/motoki317/sc/issues/8
+func TestCacheCanBeCollected_ReferenceCycle(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
-			// dataType simulates a reference cycle from user-cached data
-			// This is used to check that even in this case, cleanup function is called.
 			type dataType struct {
 				cacheRef any
 			}
@@ -1079,9 +1048,15 @@ func TestCleaningCacheFinalizer_ReferenceCycle(t *testing.T) {
 			assert.NoError(t, err)
 
 			_, _ = ca.Get(context.Background(), struct{}{})
-			runtime.KeepAlive(ca)
-			runtime.GC() // finalizer is called and cleaner is stopped
-			time.Sleep(1 * time.Second)
+			assertCollected(t, weak.Make(ca.cache))
 		})
 	}
+}
+
+func assertCollected[T any](t *testing.T, ref weak.Pointer[T]) {
+	t.Helper()
+	assert.Eventually(t, func() bool {
+		runtime.GC()
+		return ref.Value() == nil
+	}, 5*time.Second, 20*time.Millisecond, "the cleaner must not keep an unreachable cache alive")
 }
