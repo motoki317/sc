@@ -3,6 +3,7 @@ package sc
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -77,6 +78,8 @@ type cache[K comparable, V any] struct {
 }
 
 // Get returns a fresh value, serves a stale value while refreshing it, or loads a missing or expired value.
+// If the loader panics, callers waiting for it panic with the same value. If it calls runtime.Goexit, they exit too.
+// A panic in a background refresh is not suppressed.
 // Callers share loads by key. The loader receives ctx without cancellation, and Get propagates synchronous load errors.
 func (c *cache[K, V]) Get(ctx context.Context, key K) (V, error) {
 	// Lock contention must not age the value past the time of the lookup.
@@ -117,6 +120,9 @@ retry:
 	if ok {
 		c.mu.Unlock()
 		cl.wg.Wait() // make sure not to hold lock while waiting for value
+		if cl.abort != nil {
+			cl.abort()
+		}
 		if c.strictCoalescing && cl.err == nil {
 			// Strict request coalescing: compare with the time replaceFn was executed to make sure we are always
 			// serving fresh values when needed
@@ -214,19 +220,35 @@ func (c *cache[K, V]) Purge() {
 func (c *cache[K, V]) set(ctx context.Context, cl *call[V], key K) {
 	// Age starts when the load starts, so a slow load cannot extend its own freshness.
 	cl.val.created = monoTimeNow()
-	cl.val.v, cl.err = c.fn(ctx, key)
-
-	c.mu.Lock()
-	c.stats.Replacements++
-	// Forget can detach this load and let a new one claim the key.
-	if c.calls[key] == cl {
-		if cl.err == nil {
-			c.values.Set(key, cl.val)
+	defer func() {
+		c.mu.Lock()
+		c.stats.Replacements++
+		// Forget can detach this load and let a new one claim the key.
+		if c.calls[key] == cl {
+			if cl.abort == nil && cl.err == nil {
+				c.values.Set(key, cl.val)
+			}
+			delete(c.calls, key)
 		}
-		delete(c.calls, key)
+		c.mu.Unlock()
+		cl.wg.Done()
+	}()
+	cl.abort = runtime.Goexit
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				cl.abort = func() { panic(p) }
+				panic(p)
+			}
+		}()
+		cl.val.v, cl.err = c.fn(ctx, key)
+		cl.abort = nil
+	}()
+	// With GODEBUG=panicnil=1, recover returns nil for panic(nil). Unlike Goexit, it returns here.
+	if cl.abort != nil {
+		cl.abort = func() { panic(nil) }
+		cl.abort()
 	}
-	c.mu.Unlock()
-	cl.wg.Done()
 }
 
 func (c *cache[K, V]) cleanup() {
