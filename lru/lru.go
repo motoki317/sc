@@ -5,6 +5,7 @@ import (
 )
 
 // Cache evicts the least recently used entry when full.
+// Each key must compare equal to itself. A NaN, or a key containing a NaN that participates in equality, does not.
 type Cache[K comparable, V any] struct {
 	ll      *internal.List[entry[K, V]]
 	items   map[K]*internal.Element[entry[K, V]]
@@ -83,7 +84,7 @@ func (c *Cache[K, V]) Delete(key K) {
 	}
 }
 
-// DeleteIf removes matching entries. The predicate must not mutate the cache.
+// DeleteIf removes matching entries. The predicate must not mutate the cache, including through Get, which can change eviction order.
 func (c *Cache[K, V]) DeleteIf(predicate func(key K, value V) bool) {
 	for k, v := range c.items {
 		if predicate(k, v.Value.value) {

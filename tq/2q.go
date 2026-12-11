@@ -5,6 +5,7 @@ import (
 )
 
 // Cache tracks recent and frequent entries separately so a burst of new keys need not displace frequently used ones.
+// Each key must compare equal to itself. A NaN, or a key containing a NaN that participates in equality, does not.
 type Cache[K comparable, V any] struct {
 	size       int
 	recentSize int
@@ -98,7 +99,7 @@ func (c *Cache[K, V]) Len() int {
 	return c.recent.Len() + c.frequent.Len()
 }
 
-// DeleteIf removes matching residents without recording an eviction. The predicate must not mutate the cache.
+// DeleteIf removes matching residents without recording an eviction. The predicate must not mutate the cache, including through Get, which can change eviction order.
 func (c *Cache[K, V]) DeleteIf(predicate func(key K, value V) bool) {
 	c.frequent.DeleteIf(predicate)
 	c.recent.DeleteIf(predicate)
