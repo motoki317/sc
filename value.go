@@ -31,9 +31,9 @@ type value[V any] struct {
 }
 
 func (v *value[V]) isFresh(now monoTime, freshFor time.Duration) bool {
-	return now <= v.created+monoTime(freshFor)
+	return !v.isExpired(now, freshFor)
 }
 
 func (v *value[V]) isExpired(now monoTime, ttl time.Duration) bool {
-	return v.created+monoTime(ttl) < now
+	return time.Duration(now-v.created) > ttl
 }
