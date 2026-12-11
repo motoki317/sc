@@ -6,19 +6,10 @@ import (
 	"weak"
 )
 
-// cleaner is launched as a single goroutine to regularly clean up expired items from the cache.
-// cleaner holds reference to cache, not Cache - this allows finalizers to be run on Cache.
-//
-// See https://github.com/patrickmn/go-cache/blob/46f407853014144407b6c2ec7ccc76bf67958d93/cache.go#L1115 for more on this design.
+// Cleaner ownership follows https://github.com/patrickmn/go-cache/blob/46f407853014144407b6c2ec7ccc76bf67958d93/cache.go#L1115.
 type cleaner[K comparable, V any] struct {
 	closer chan struct{}
-	// We use weak pointer here in order to deal with an extremely-unlikely case where cached data itself
-	// somehow has a reference to *Cache itself, forming a reference cycle.
-	// If above is the case, and we're using strong reference here, the cleaner goroutine keeps a reference to this
-	// reference cycle, therefore *Cache and *cache never being evicted, leading to memory leaks.
-	//
-	// This case can be tested in TestCleaningCacheFinalizer, where testers can manually check that stopCleaner function
-	// is called, for example by adding `fmt.Println("cleanup called")` there.
+	// A cached value can point back to the wrapper. A strong reference here would keep that cycle alive.
 	c weak.Pointer[cache[K, V]]
 }
 
