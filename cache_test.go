@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/motoki317/sc/lru"
 	"github.com/motoki317/sc/tq"
@@ -29,14 +30,7 @@ func TestNewMust(t *testing.T) {
 	t.Run("fail", func(t *testing.T) {
 		t.Parallel()
 
-		func() {
-			defer func() {
-				err := recover()
-				assert.NotNil(t, err)
-			}()
-
-			_ = NewMust(fn, -1, -1)
-		}()
+		assert.Panics(t, func() { NewMust(fn, -1, -1) })
 	})
 }
 
@@ -45,181 +39,60 @@ func TestNew(t *testing.T) {
 
 	fn := func(ctx context.Context, s string) (string, error) { return "", nil }
 
-	t.Run("defaults to map", func(t *testing.T) {
-		t.Parallel()
+	mapCache := mapBackend[string, value[string]]{}
+	lruCache := &lru.Cache[string, value[string]]{}
+	twoQCache := &tq.Cache[string, value[string]]{}
+	for _, tc := range []struct {
+		name    string
+		opts    []CacheOption
+		backend backend[string, value[string]]
+		strict  bool
+	}{
+		{"defaults to map", nil, mapCache, false},
+		{"map cache", []CacheOption{WithMapBackend(0)}, mapCache, false},
+		{"map cache with capacity", []CacheOption{WithMapBackend(10)}, mapCache, false},
+		{"strict map cache", []CacheOption{WithMapBackend(0), EnableStrictCoalescing()}, mapCache, true},
+		{"strict map cache with capacity", []CacheOption{WithMapBackend(10), EnableStrictCoalescing()}, mapCache, true},
+		{"LRU cache", []CacheOption{WithLRUBackend(10)}, lruCache, false},
+		{"strict LRU cache", []CacheOption{WithLRUBackend(10), EnableStrictCoalescing()}, lruCache, true},
+		{"2Q cache", []CacheOption{With2QBackend(10)}, twoQCache, false},
+		{"strict 2Q cache", []CacheOption{With2QBackend(10), EnableStrictCoalescing()}, twoQCache, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c, err := New(fn, 0, 0, tc.opts...)
+			require.NoError(t, err)
+			assert.IsType(t, &Cache[string, string]{}, c)
+			assert.IsType(t, tc.backend, c.values)
+			assert.Equal(t, tc.strict, c.strictCoalescing)
+		})
+	}
 
-		c, err := New[string, string](fn, 0, 0)
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, mapBackend[string, value[string]]{}, c.values)
-		assert.False(t, c.strictCoalescing)
-	})
-
-	t.Run("invalid backend", func(t *testing.T) {
-		t.Parallel()
-
-		// A test case just to increase coverage to 100%
-		// Normal users should not be able to reach the "unknown cache backend" path
-		_, err := New[string, string](fn, 0, 0, func(c *cacheConfig) { c.backend = -1 })
-		assert.Error(t, err)
-	})
-
-	t.Run("invalid replaceFn", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](nil, 0, 0)
-		assert.Error(t, err)
-	})
-
-	t.Run("invalid freshFor", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, -1, 0)
-		assert.Error(t, err)
-	})
-
-	t.Run("invalid ttl", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, -1)
-		assert.Error(t, err)
-	})
-
-	t.Run("invalid freshFor and ttl configuration", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 2*time.Minute, 1*time.Minute)
-		assert.Error(t, err)
-	})
-
-	t.Run("map cache", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, WithMapBackend(0))
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, mapBackend[string, value[string]]{}, c.values)
-		assert.False(t, c.strictCoalescing)
-	})
-
-	t.Run("map cache with invalid capacity", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, 0, WithMapBackend(-1))
-		assert.Error(t, err)
-	})
-
-	t.Run("map cache with capacity", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, WithMapBackend(10))
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, mapBackend[string, value[string]]{}, c.values)
-		assert.False(t, c.strictCoalescing)
-	})
-
-	t.Run("strict map cache", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, WithMapBackend(0), EnableStrictCoalescing())
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, mapBackend[string, value[string]]{}, c.values)
-		assert.True(t, c.strictCoalescing)
-	})
-
-	t.Run("strict map cache with capacity", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, WithMapBackend(10), EnableStrictCoalescing())
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, mapBackend[string, value[string]]{}, c.values)
-		assert.True(t, c.strictCoalescing)
-	})
-
-	t.Run("LRU needs capacity set", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, 0, WithLRUBackend(0))
-		assert.Error(t, err)
-	})
-
-	t.Run("LRU cache with invalid capacity", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, 0, WithLRUBackend(-1))
-		assert.Error(t, err)
-	})
-
-	t.Run("struct LRU needs capacity set", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, 0, WithLRUBackend(-1), EnableStrictCoalescing())
-		assert.Error(t, err)
-	})
-
-	t.Run("LRU cache", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, WithLRUBackend(10))
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, &lru.Cache[string, value[string]]{}, c.values)
-		assert.False(t, c.strictCoalescing)
-	})
-
-	t.Run("strict LRU cache", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, WithLRUBackend(10), EnableStrictCoalescing())
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, &lru.Cache[string, value[string]]{}, c.values)
-		assert.True(t, c.strictCoalescing)
-	})
-
-	t.Run("2Q needs capacity set", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, 0, With2QBackend(0))
-		assert.Error(t, err)
-	})
-
-	t.Run("2Q cache with invalid capacity", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, 0, With2QBackend(-1))
-		assert.Error(t, err)
-	})
-
-	t.Run("struct 2Q needs capacity set", func(t *testing.T) {
-		t.Parallel()
-
-		_, err := New[string, string](fn, 0, 0, With2QBackend(0), EnableStrictCoalescing())
-		assert.Error(t, err)
-	})
-
-	t.Run("2Q cache", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, With2QBackend(10))
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, &tq.Cache[string, value[string]]{}, c.values)
-		assert.False(t, c.strictCoalescing)
-	})
-
-	t.Run("strict 2Q cache", func(t *testing.T) {
-		t.Parallel()
-
-		c, err := New[string, string](fn, 0, 0, With2QBackend(10), EnableStrictCoalescing())
-		assert.NoError(t, err)
-		assert.IsType(t, &Cache[string, string]{}, c)
-		assert.IsType(t, &tq.Cache[string, value[string]]{}, c.values)
-		assert.True(t, c.strictCoalescing)
-	})
+	for _, tc := range []struct {
+		name          string
+		loader        replaceFunc[string, string]
+		freshFor, ttl time.Duration
+		opts          []CacheOption
+	}{
+		{"invalid backend", fn, 0, 0, []CacheOption{func(c *cacheConfig) { c.backend = -1 }}},
+		{"invalid replaceFn", nil, 0, 0, nil},
+		{"invalid freshFor", fn, -1, 0, nil},
+		{"invalid ttl", fn, 0, -1, nil},
+		{"invalid freshFor and ttl configuration", fn, 2 * time.Minute, 1 * time.Minute, nil},
+		{"map cache with invalid capacity", fn, 0, 0, []CacheOption{WithMapBackend(-1)}},
+		{"LRU needs capacity set", fn, 0, 0, []CacheOption{WithLRUBackend(0)}},
+		{"LRU cache with invalid capacity", fn, 0, 0, []CacheOption{WithLRUBackend(-1)}},
+		{"strict LRU needs capacity set", fn, 0, 0, []CacheOption{WithLRUBackend(-1), EnableStrictCoalescing()}},
+		{"2Q needs capacity set", fn, 0, 0, []CacheOption{With2QBackend(0)}},
+		{"2Q cache with invalid capacity", fn, 0, 0, []CacheOption{With2QBackend(-1)}},
+		{"strict 2Q needs capacity set", fn, 0, 0, []CacheOption{With2QBackend(0), EnableStrictCoalescing()}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := New(tc.loader, tc.freshFor, tc.ttl, tc.opts...)
+			assert.Error(t, err)
+		})
+	}
 }
 
 // TestCache_Get calls (*Cache).Get multiple times and ensures a value is reused.
@@ -227,7 +100,6 @@ func TestCache_Get(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -273,7 +145,6 @@ func TestCache_Get_Async(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -329,7 +200,6 @@ func TestCache_Get_Error(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -353,7 +223,6 @@ func TestCache_GetIfExists(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -438,7 +307,6 @@ func TestCache_Notify(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -491,7 +359,6 @@ func TestCache_Forget_Interrupt(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -538,7 +405,6 @@ func TestCache_Forget_NoInterrupt(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -585,7 +451,6 @@ func TestCache_ForgetIf(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -659,7 +524,6 @@ func TestCache_Purge_Interrupt(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -717,7 +581,6 @@ func TestCache_Purge_NoInterrupt(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -769,7 +632,6 @@ func TestCache_ParallelReplacement(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -811,7 +673,6 @@ func TestCache_MultipleValues(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -874,7 +735,6 @@ func TestCache_NoStrictCoalescing(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range nonStrictCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -961,7 +821,6 @@ func TestCache_StrictCoalescing(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range strictCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -1045,7 +904,6 @@ func TestCache_ZeroTimeCache(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range strictCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -1129,7 +987,6 @@ func TestCleaningCache(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -1171,7 +1028,6 @@ func TestCleaningCacheFinalizer(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -1193,7 +1049,6 @@ func TestCleaningCacheFinalizer_ReferenceCycle(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 

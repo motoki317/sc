@@ -78,7 +78,6 @@ func TestCache_HitStats(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -122,7 +121,6 @@ func TestCache_SizeStats(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -146,7 +144,6 @@ func TestCache_SizeStats(t *testing.T) {
 	}
 
 	for _, c := range evictingCaches(10) {
-		c := c
 		t.Run(c.name+" (evicting check)", func(t *testing.T) {
 			t.Parallel()
 
