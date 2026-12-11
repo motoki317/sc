@@ -519,6 +519,20 @@ func TestCache_ForgetIf(t *testing.T) {
 	}
 }
 
+func TestCache_ForgetIf_PredicatePanic(t *testing.T) {
+	cache := NewMust(func(context.Context, string) (int, error) { return 1, nil }, time.Hour, time.Hour, WithCleanupInterval(0))
+	_, err := cache.Get(t.Context(), "key")
+	assert.NoError(t, err)
+
+	assert.PanicsWithValue(t, "predicate panic", func() {
+		cache.ForgetIf(func(string) bool { panic("predicate panic") })
+	})
+	if !cache.mu.TryLock() {
+		t.Fatal("ForgetIf left the cache locked after the predicate panicked")
+	}
+	cache.mu.Unlock()
+}
+
 // TestCache_Purge_Interrupt ensures that calling Cache.Purge will make all later Get calls trigger replaceFn.
 func TestCache_Purge_Interrupt(t *testing.T) {
 	t.Parallel()

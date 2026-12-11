@@ -205,15 +205,16 @@ func (c *cache[K, V]) Forget(key K) {
 }
 
 // ForgetIf instructs the cache to Forget about all keys that match the predicate.
+// The predicate runs under the cache lock and must not call back into the same cache.
 func (c *cache[K, V]) ForgetIf(predicate func(key K) bool) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	for key := range c.calls {
 		if predicate(key) {
 			delete(c.calls, key)
 		}
 	}
 	c.values.DeleteIf(func(key K, _ value[V]) bool { return predicate(key) })
-	c.mu.Unlock()
 }
 
 // Purge instructs the cache to Forget about all keys.
