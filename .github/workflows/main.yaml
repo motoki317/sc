@@ -31,10 +31,6 @@ jobs:
       - name: Run tests
         run: |-
           go test ./... -race -coverprofile=coverage.txt -shuffle=on
-      - name: Upload coverage data
-        uses: codecov/codecov-action@v7.1.1
-        with:
-          files: ./coverage.txt
   bench:
     name: Bench
     runs-on: ubuntu-latest
