@@ -231,9 +231,7 @@ func (c *cache[K, V]) ForgetIf(predicate func(key K) bool) {
 // If you only need to Forget about a specific key, use Forget or ForgetIf instead.
 func (c *cache[K, V]) Purge() {
 	c.mu.Lock()
-	for key := range c.calls {
-		delete(c.calls, key)
-	}
+	clear(c.calls)
 	c.values.Purge()
 	c.mu.Unlock()
 }

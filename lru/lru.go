@@ -113,9 +113,7 @@ func (c *Cache[K, V]) deleteElement(e *internal.Element[entry[K, V]]) {
 // Purge deletes all items from the cache.
 func (c *Cache[K, V]) Purge() {
 	c.ll.Init()
-	for key := range c.items {
-		delete(c.items, key)
-	}
+	clear(c.items)
 }
 
 func (c *Cache[K, V]) Size() int {
