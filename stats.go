@@ -4,12 +4,13 @@ import (
 	"fmt"
 )
 
+// HitStats counts each Get and GetIfExists by its first lookup.
 type HitStats struct {
-	// Hits is the number of fresh cache hits in (*Cache).Get.
+	// Hits is the number of fresh cache hits.
 	Hits uint64
-	// GraceHits is the number of stale cache hits in (*Cache).Get.
+	// GraceHits is the number of stale cache hits.
 	GraceHits uint64
-	// Misses is the number of cache misses in (*Cache).Get.
+	// Misses is the number of cache misses.
 	Misses uint64
 	// Replacements is the number of times replaceFn is called.
 	// Note that this field is incremented after replaceFn finishes to reduce lock time.

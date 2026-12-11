@@ -112,10 +112,13 @@ func (c *cache[K, V]) Get(ctx context.Context, key K) (V, error) {
 	c.mu.Lock()
 	val, ok := c.values.Get(key)
 
+	firstLookup := true
 retry:
 	// value exists and is fresh - just return
 	if ok && val.isFresh(calledAt, c.freshFor) {
-		c.stats.Hits++
+		if firstLookup {
+			c.stats.Hits++
+		}
 		c.mu.Unlock()
 		return val.v, nil
 	}
@@ -129,13 +132,17 @@ retry:
 			c.calls[key] = cl
 			go c.set(context.WithoutCancel(ctx), cl, key)
 		}
-		c.stats.GraceHits++
+		if firstLookup {
+			c.stats.GraceHits++
+		}
 		c.mu.Unlock()
 		return val.v, nil
 	}
 
 	// value doesn't exist or is expired, or is stale, and we need it fresh - sync update
-	c.stats.Misses++
+	if firstLookup {
+		c.stats.Misses++
+	}
 	cl, ok := c.calls[key]
 	if ok {
 		c.mu.Unlock()
@@ -145,6 +152,7 @@ retry:
 			// serving fresh values when needed
 			val, ok = cl.val, true // make sure the variables are not shadowed
 			c.mu.Lock()            // careful with goto statement - retry is inside critical section
+			firstLookup = false
 			goto retry
 		}
 		return cl.val.v, cl.err

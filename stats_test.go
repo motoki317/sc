@@ -3,6 +3,7 @@ package sc
 import (
 	"context"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -171,4 +172,34 @@ func TestCache_SizeStats(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCache_StrictCoalescedMisses(t *testing.T) {
+	started := make(chan struct{})
+	var first sync.Once
+	release := make(chan struct{})
+	c := NewMust(func(context.Context, string) (int, error) {
+		first.Do(func() { close(started) })
+		<-release
+		return 42, nil
+	}, 0, time.Hour, EnableStrictCoalescing())
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	get := func() {
+		defer wg.Done()
+		v, err := c.Get(t.Context(), "key")
+		assert.NoError(t, err)
+		assert.Equal(t, 42, v)
+	}
+	go get()
+	<-started
+	go get()
+
+	assert.Eventually(t, func() bool { return c.Stats().Misses == 2 }, 5*time.Second, time.Millisecond)
+	assert.Equal(t, HitStats{Misses: 2}, c.Stats().HitStats)
+	close(release)
+	wg.Wait()
+	assert.Eventually(t, func() bool { return c.Stats().Replacements == 2 }, 5*time.Second, time.Millisecond)
+	assert.Equal(t, HitStats{Misses: 2, Replacements: 2}, c.Stats().HitStats)
 }

@@ -1034,6 +1034,7 @@ func TestCache_StrictCoalescing(t *testing.T) {
 			wg.Wait()
 			// t=2250ms, all calls should have finished
 			assert.EqualValues(t, 2, atomic.LoadInt64(&cnt))
+			assert.Equal(t, HitStats{Misses: 4, Replacements: 2}, cache.Stats().HitStats)
 			// assert t=2250ms
 			assert.InDelta(t, 2250*time.Millisecond, time.Since(t0), float64(100*time.Millisecond))
 		})
