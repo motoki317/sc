@@ -53,12 +53,7 @@ func (m mapBackend[K, V]) DeleteIf(predicate func(key K, value V) bool) {
 }
 
 func (m mapBackend[K, V]) Purge() {
-	// This form is optimized by the Go-compiler; it calls faster internal mapclear() instead of looping, and avoids
-	// allocating new memory.
-	// https://go.dev/doc/go1.11#performance
-	for key := range m {
-		delete(m, key)
-	}
+	clear(m)
 }
 
 func (m mapBackend[K, V]) Size() int {
