@@ -1,6 +1,8 @@
 package sc
 
 import (
+	"errors"
+
 	"github.com/motoki317/sc/lru"
 	"github.com/motoki317/sc/tq"
 )
@@ -25,11 +27,29 @@ type backend[K comparable, V any] interface {
 	Capacity() int
 }
 
-type mapBackend[K comparable, V any] map[K]V
-
-func newMapBackend[K comparable, V any](cap int) backend[K, V] {
-	return mapBackend[K, V](make(map[K]V, cap))
+func newBackend[K comparable, V any](kind cacheBackendType, capacity int) (backend[K, V], error) {
+	switch kind {
+	case cacheBackendMap:
+		if capacity < 0 {
+			return nil, errors.New("capacity needs to be non-negative for map cache")
+		}
+		return make(mapBackend[K, V], capacity), nil
+	case cacheBackendLRU:
+		if capacity <= 0 {
+			return nil, errors.New("capacity needs to be greater than 0 for LRU cache")
+		}
+		return lru.New[K, V](lru.WithCapacity(capacity)), nil
+	case cacheBackend2Q:
+		if capacity <= 0 {
+			return nil, errors.New("capacity needs to be greater than 0 for 2Q cache")
+		}
+		return tq.New[K, V](capacity), nil
+	default:
+		return nil, errors.New("unknown cache backend")
+	}
 }
+
+type mapBackend[K comparable, V any] map[K]V
 
 func (m mapBackend[K, V]) Get(key K) (v V, ok bool) {
 	v, ok = m[key]
@@ -67,12 +87,4 @@ func (m mapBackend[K, V]) Size() int {
 
 func (m mapBackend[K, V]) Capacity() int {
 	return -1
-}
-
-func newLRUBackend[K comparable, V any](cap int) backend[K, V] {
-	return lru.New[K, V](lru.WithCapacity(cap))
-}
-
-func new2QBackend[K comparable, V any](cap int) backend[K, V] {
-	return tq.New[K, V](cap)
 }

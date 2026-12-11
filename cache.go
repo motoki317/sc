@@ -40,25 +40,9 @@ func New[K comparable, V any](replaceFn replaceFunc[K, V], freshFor, ttl time.Du
 		option(&config)
 	}
 
-	var b backend[K, value[V]]
-	switch config.backend {
-	case cacheBackendMap:
-		if config.capacity < 0 {
-			return nil, errors.New("capacity needs to be non-negative for map cache")
-		}
-		b = newMapBackend[K, value[V]](config.capacity)
-	case cacheBackendLRU:
-		if config.capacity <= 0 {
-			return nil, errors.New("capacity needs to be greater than 0 for LRU cache")
-		}
-		b = newLRUBackend[K, value[V]](config.capacity)
-	case cacheBackend2Q:
-		if config.capacity <= 0 {
-			return nil, errors.New("capacity needs to be greater than 0 for 2Q cache")
-		}
-		b = new2QBackend[K, value[V]](config.capacity)
-	default:
-		return nil, errors.New("unknown cache backend")
+	b, err := newBackend[K, value[V]](config.backend, config.capacity)
+	if err != nil {
+		return nil, err
 	}
 
 	c := &Cache[K, V]{
