@@ -52,11 +52,10 @@ func (c *Cache[K, V]) Set(key K, value V) {
 		value: value,
 	}
 
-	e := c.ll.PushFront(entry)
+	c.items[key] = c.ll.PushFront(entry)
 	if c.ll.Len() > c.options.capacity {
 		c.deleteElement(c.ll.Back())
 	}
-	c.items[key] = e
 }
 
 // Get an item from the cache.

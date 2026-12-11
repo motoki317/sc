@@ -279,3 +279,17 @@ func TestCache_Capacity(t *testing.T) {
 	l.Set(1, 1)
 	require.Equal(t, 10, l.Capacity())
 }
+
+func TestCache_CapacityOne(t *testing.T) {
+	c := New[string, int](1)
+	c.Set("A", 1)
+	c.Set("B", 2)
+	c.Set("A", 3)
+
+	require.Equal(t, 1, c.Len())
+	_, ok := c.Get("B")
+	require.False(t, ok)
+	v, ok := c.Get("A")
+	require.True(t, ok)
+	require.Equal(t, 3, v)
+}
