@@ -34,22 +34,6 @@ func (l *List[T]) Len() int {
 	return l.len
 }
 
-// Next returns the next item in the list.
-func (l *List[T]) Next(e *Element[T]) *Element[T] {
-	if e.next == &l.root {
-		return nil
-	}
-	return e.next
-}
-
-// Prev returns the previous item in the list.
-func (l *List[T]) Prev(e *Element[T]) *Element[T] {
-	if e.prev == &l.root {
-		return nil
-	}
-	return e.prev
-}
-
 // MoveToFront moves the given element to the front of the list.
 func (l *List[T]) MoveToFront(e *Element[T]) {
 	if l.root.next == e { // Already at front

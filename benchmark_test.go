@@ -8,7 +8,6 @@ import (
 
 func BenchmarkCache_Single_SameKey(b *testing.B) {
 	for _, c := range allCaches(10) {
-		c := c
 		b.Run(c.name, func(b *testing.B) {
 			replaceFn := func(ctx context.Context, key string) (string, error) {
 				return "value", nil
@@ -36,7 +35,6 @@ func BenchmarkCache_Single_Zipfian(b *testing.B) {
 	)
 
 	for _, c := range allCaches(size) {
-		c := c
 		b.Run(c.name, func(b *testing.B) {
 			replaceFn := func(ctx context.Context, key string) (string, error) {
 				return "value", nil
@@ -59,7 +57,6 @@ func BenchmarkCache_Single_Zipfian(b *testing.B) {
 
 func BenchmarkCache_Parallel_SameKey(b *testing.B) {
 	for _, c := range allCaches(10) {
-		c := c
 		b.Run(c.name, func(b *testing.B) {
 			replaceFn := func(ctx context.Context, key string) (string, error) {
 				return "value", nil
@@ -88,7 +85,6 @@ func BenchmarkCache_Parallel_Zipfian(b *testing.B) {
 	)
 
 	for _, c := range allCaches(size) {
-		c := c
 		b.Run(c.name, func(b *testing.B) {
 			replaceFn := func(ctx context.Context, key string) (string, error) {
 				return "value", nil
@@ -121,7 +117,6 @@ func BenchmarkCache_RealWorkLoad(b *testing.B) {
 
 	// Only benchmark against evicting caches (not the built-in map backend) because the map backend can cache all values.
 	for _, c := range evictingCaches(size) {
-		c := c
 		b.Run(c.name, func(b *testing.B) {
 			replaceFn := func(ctx context.Context, key string) (string, error) {
 				time.Sleep(1 * time.Millisecond) // simulate some value that takes 1ms to load

@@ -2,36 +2,11 @@ package sc
 
 import (
 	"math/rand"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
-
-// Filter iterates over elements of collection, returning an array of all elements predicate returns truthy for.
-// Copied from github.com/samber/lo.
-func Filter[V any](collection []V, predicate func(V, int) bool) []V {
-	var result []V
-
-	for i, item := range collection {
-		if predicate(item, i) {
-			result = append(result, item)
-		}
-	}
-
-	return result
-}
-
-// Map manipulates a slice and transforms it to a slice of another type.
-// Copied from github.com/samber/lo.
-func Map[T any, R any](collection []T, iteratee func(T, int) R) []R {
-	result := make([]R, len(collection))
-
-	for i, item := range collection {
-		result[i] = iteratee(item, i)
-	}
-
-	return result
-}
 
 type testCase struct {
 	name      string
@@ -47,12 +22,12 @@ func nonStrictCaches(cap int) []testCase {
 }
 
 func strictCaches(cap int) []testCase {
-	return Map(nonStrictCaches(cap), func(t testCase, _ int) testCase {
-		return testCase{
-			name:      "strict " + t.name,
-			cacheOpts: append(t.cacheOpts, EnableStrictCoalescing()),
-		}
-	})
+	cases := nonStrictCaches(cap)
+	for i := range cases {
+		cases[i].name = "strict " + cases[i].name
+		cases[i].cacheOpts = append(cases[i].cacheOpts, EnableStrictCoalescing())
+	}
+	return cases
 }
 
 func allCaches(cap int) []testCase {
@@ -60,7 +35,7 @@ func allCaches(cap int) []testCase {
 }
 
 func evictingCaches(cap int) []testCase {
-	return Filter(allCaches(cap), func(c testCase, _ int) bool { return !strings.HasSuffix(c.name, "map cache") })
+	return slices.DeleteFunc(allCaches(cap), func(c testCase) bool { return strings.HasSuffix(c.name, "map cache") })
 }
 
 func newZipfian(s, v float64, size uint64) func() string {

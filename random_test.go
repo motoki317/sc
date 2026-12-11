@@ -14,7 +14,6 @@ func TestCache_GetRandom(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -40,7 +39,6 @@ func TestCache_GetRandom_GracefulReplacement(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range allCaches(10) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -72,7 +70,6 @@ func TestCache_GetRandom_Parallel(t *testing.T) {
 		v           = 10
 	)
 	for _, c := range allCaches(cacheSize) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -112,7 +109,6 @@ func TestCache_GetRandom_Parallel_GracefulReplacement(t *testing.T) {
 		v           = 10
 	)
 	for _, c := range allCaches(cacheSize) {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 

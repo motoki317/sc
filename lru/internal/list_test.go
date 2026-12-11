@@ -1,51 +1,23 @@
-package internal_test
+package internal
 
 import (
 	"testing"
 
-	"github.com/motoki317/sc/lru/internal"
-
 	"github.com/stretchr/testify/require"
 )
 
-func TestElement_Next(t *testing.T) {
-	t.Run("none", func(t *testing.T) {
-		ll := internal.NewList[int]()
-
-		e := ll.PushFront(1)
-
-		require.Nil(t, ll.Next(e))
-	})
-	t.Run("next", func(t *testing.T) {
-		ll := internal.NewList[int]()
-
-		e1 := ll.PushFront(1)
-		e2 := ll.PushFront(2)
-
-		require.Equal(t, e1, ll.Next(e2))
-	})
-}
-
-func TestElement_Prev(t *testing.T) {
-	t.Run("none", func(t *testing.T) {
-		ll := internal.NewList[int]()
-
-		e := ll.PushFront(1)
-
-		require.Nil(t, ll.Prev(e))
-	})
-	t.Run("next", func(t *testing.T) {
-		ll := internal.NewList[int]()
-
-		e1 := ll.PushFront(1)
-		e2 := ll.PushFront(2)
-
-		require.Equal(t, e2, ll.Prev(e1))
-	})
+func TestList_Links(t *testing.T) {
+	ll := NewList[int]()
+	tail := ll.PushFront(1)
+	require.Same(t, &ll.root, tail.next)
+	require.Same(t, &ll.root, tail.prev)
+	head := ll.PushFront(2)
+	require.Same(t, tail, head.next)
+	require.Same(t, head, tail.prev)
 }
 
 func TestList_PushRemove(t *testing.T) {
-	ll := internal.NewList[int]()
+	ll := NewList[int]()
 	length := 10
 
 	for i := 1; i <= length; i++ {
@@ -61,7 +33,7 @@ func TestList_PushRemove(t *testing.T) {
 
 func TestList_MoveToFront(t *testing.T) {
 	t.Run("single", func(t *testing.T) {
-		ll := internal.NewList[int]()
+		ll := NewList[int]()
 		e := ll.PushFront(0)
 		require.Equal(t, e, ll.Back())
 
@@ -69,7 +41,7 @@ func TestList_MoveToFront(t *testing.T) {
 		require.Equal(t, e, ll.Back())
 	})
 	t.Run("multiple", func(t *testing.T) {
-		ll := internal.NewList[int]()
+		ll := NewList[int]()
 		e := ll.PushFront(0)
 		ll.PushFront(1)
 		require.Equal(t, e, ll.Back())
@@ -81,12 +53,12 @@ func TestList_MoveToFront(t *testing.T) {
 
 func TestList_Back(t *testing.T) {
 	t.Run("empty", func(t *testing.T) {
-		ll := internal.NewList[int]()
+		ll := NewList[int]()
 		e := ll.Back()
 		require.Nil(t, e)
 	})
 	t.Run("not empty", func(t *testing.T) {
-		ll := internal.NewList[int]()
+		ll := NewList[int]()
 		e := ll.PushFront(1)
 		ll.PushFront(2)
 		require.Equal(t, e, ll.Back())
@@ -94,7 +66,7 @@ func TestList_Back(t *testing.T) {
 }
 
 func TestInit(t *testing.T) {
-	ll := internal.NewList[int]()
+	ll := NewList[int]()
 
 	ll.PushFront(1)
 	require.Equal(t, ll.Len(), 1)
