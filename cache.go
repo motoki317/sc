@@ -60,6 +60,7 @@ func New[K comparable, V any](replaceFn replaceFunc[K, V], freshFor, ttl time.Du
 }
 
 // Cache loads and stores values by key. Its methods are safe for concurrent use.
+// Each key must compare equal to itself. A NaN, or a key containing a NaN that participates in equality, does not.
 type Cache[K comparable, V any] struct {
 	*cache[K, V]
 	// The cleaner registers runtime.AddCleanup on the wrapper, not on the embedded cache.
